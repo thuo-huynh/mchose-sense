@@ -1,0 +1,6 @@
+# udev rule for mchose-sense on Linux: lets the logged-in user open the mouse's
+# hidraw configuration interface without root.
+#
+# 1. Replace XXXX with the vendor ID printed by `mchose-sense probe` (lower case hex).
+# 2. sudo cp 99-mchose.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+KERNEL=="hidraw*", ATTRS{idVendor}=="XXXX", TAG+="uaccess"

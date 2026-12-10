@@ -141,6 +141,50 @@ fn photo_path(model_file: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file()).and_then(|p| p.canonicalize().ok())
 }
 
+/// Vector stand-in for the product photo: a top-down mouse traced from the
+/// design mock-up (220×380 units), scaled into `rect`.
+fn draw_mouse_outline(painter: &egui::Painter, rect: Rect) {
+    let sx = rect.width() / 220.0;
+    let sy = rect.height() / 380.0;
+    let p = |x: f32, y: f32| Pos2::new(rect.min.x + x * sx, rect.min.y + y * sy);
+    let cubic = |pts: &mut Vec<Pos2>, a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)| {
+        for i in 0..=16 {
+            let t = i as f32 / 16.0;
+            let u = 1.0 - t;
+            let x = u * u * u * a.0 + 3.0 * u * u * t * b.0 + 3.0 * u * t * t * c.0 + t * t * t * d.0;
+            let y = u * u * u * a.1 + 3.0 * u * u * t * b.1 + 3.0 * u * t * t * c.1 + t * t * t * d.1;
+            pts.push(p(x, y));
+        }
+    };
+    let mut body = Vec::new();
+    cubic(&mut body, (110.0, 10.0), (50.0, 10.0), (28.0, 60.0), (28.0, 130.0));
+    cubic(&mut body, (30.0, 280.0), (32.0, 345.0), (70.0, 372.0), (110.0, 372.0));
+    cubic(&mut body, (110.0, 372.0), (150.0, 372.0), (188.0, 345.0), (190.0, 280.0));
+    cubic(&mut body, (192.0, 130.0), (192.0, 60.0), (170.0, 10.0), (110.0, 10.0));
+    let edge = Stroke::new(2.0, Color32::from_rgb(0xC4, 0xC8, 0xD0));
+    let seam = Stroke::new(1.5, Color32::from_rgb(0x2A, 0x2D, 0x34));
+    // Side buttons sit under the body's left edge.
+    for y in [118.0, 168.0] {
+        painter.rect(
+            Rect::from_min_max(p(6.0, y), p(32.0, y + 40.0)),
+            egui::CornerRadius::same(4),
+            Color32::from_rgb(0xE6, 0xE7, 0xEB),
+            edge,
+            egui::StrokeKind::Inside,
+        );
+    }
+    painter.add(egui::Shape::convex_polygon(body, Color32::WHITE, edge));
+    painter.line_segment([p(110.0, 10.0), p(110.0, 150.0)], seam);
+    let mut split = Vec::new();
+    for i in 0..=16 {
+        let t = i as f32 / 16.0;
+        let u = 1.0 - t;
+        split.push(p(u * u * 28.0 + 2.0 * u * t * 110.0 + t * t * 192.0, u * u * 150.0 + 2.0 * u * t * 176.0 + t * t * 150.0));
+    }
+    painter.add(egui::Shape::line(split, seam));
+    painter.rect_filled(Rect::from_min_max(p(98.0, 48.0), p(122.0, 100.0)), egui::CornerRadius::same(12), INK);
+}
+
 struct App {
     mouse: Mouse<Box<dyn HidTransport>>,
     connected: bool,
@@ -203,15 +247,7 @@ impl App {
             Some(uri) => {
                 egui::Image::new(uri.as_str()).paint_at(ui, photo_rect);
             }
-            None => {
-                ui.painter().rect(
-                    photo_rect.shrink(8.0),
-                    egui::CornerRadius::same(120),
-                    Color32::WHITE,
-                    Stroke::new(2.0, Color32::from_rgb(0xC4, 0xC8, 0xD0)),
-                    egui::StrokeKind::Inside,
-                );
-            }
+            None => draw_mouse_outline(ui.painter(), photo_rect),
         }
         let line = Stroke::new(1.5, Color32::from_rgb(0x9A, 0xA0, 0xAB));
         for c in &CALLOUTS {
@@ -403,11 +439,22 @@ impl eframe::App for App {
     }
 }
 
+/// Window size, overridable with MCHOSE_WINDOW_SIZE=WIDTHxHEIGHT (used for README screenshots).
+fn window_size() -> [f32; 2] {
+    std::env::var("MCHOSE_WINDOW_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once('x')?;
+            Some([w.parse().ok()?, h.parse().ok()?])
+        })
+        .unwrap_or([900.0, 900.0])
+}
+
 pub fn run() -> Result<(), String> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("mchose-sense")
-            .with_inner_size([900.0, 900.0]),
+            .with_inner_size(window_size()),
         // Set MCHOSE_RENDERER=glow on machines where the default wgpu renderer
         // cannot create a surface (old GPUs, VMs, remote desktops).
         renderer: if std::env::var("MCHOSE_RENDERER").as_deref() == Ok("glow") {

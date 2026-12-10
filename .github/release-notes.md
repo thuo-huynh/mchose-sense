@@ -11,6 +11,6 @@ Bản xem trước đầu tiên của **mchose-sense**, app cấu hình chuột 
 - Hỗ trợ M5 và DPI qua Bluetooth.
 
 ### Cách dùng
-Giải nén, chạy `mchose-sense` (Windows: `mchose-sense.exe`). Đặt ảnh chuột vào thư mục `images/` cạnh file chạy với tên `a5-v2-ultra.png` nếu muốn có ảnh thật.
+Giải nén, chạy `mchose-sense` (Windows: `mchose-sense.exe`). Muốn thấy ảnh thật của chuột thay cho hình vẽ: đặt ảnh `a5-v2-ultra.png` vào thư mục `images/` cạnh file chạy.
 macOS: bản build chưa được ký, lần đầu mở bằng chuột phải → Open.
 Linux: cần quyền `hidraw`, xem `99-mchose.rules`.

@@ -163,14 +163,40 @@ impl<T: HidTransport> Mouse<T> {
         self.edited(now);
     }
 
-    /// Replace every setting, e.g. after importing a profile or restoring defaults.
-    pub fn replace_settings(&mut self, settings: Settings, now: Instant) {
+    /// Replace every setting, e.g. after importing a profile. Settings that break
+    /// the model's limits are rejected and nothing changes.
+    pub fn replace_settings(&mut self, settings: Settings, now: Instant) -> Result<(), SettingError> {
+        self.check(&settings)?;
         self.settings = settings;
         self.edited(now);
+        Ok(())
+    }
+
+    fn check(&self, s: &Settings) -> Result<(), SettingError> {
+        let m = self.model;
+        if s.dpi_stages.is_empty() || s.dpi_stages.len() > m.max_dpi_stages || s.active_stage >= s.dpi_stages.len() {
+            return Err(SettingError::NoSuchDpiStage { max: m.max_dpi_stages });
+        }
+        for &dpi in &s.dpi_stages {
+            if dpi < m.dpi_min || dpi > m.dpi_max {
+                return Err(SettingError::DpiOutOfRange { min: m.dpi_min, max: m.dpi_max });
+            }
+            if !dpi.is_multiple_of(m.dpi_step) {
+                return Err(SettingError::DpiNotOnStep { step: m.dpi_step });
+            }
+        }
+        if !m.polling_rates.contains(&s.polling_hz) {
+            return Err(SettingError::UnsupportedPollingRate(s.polling_hz));
+        }
+        if s.debounce_ms > m.max_debounce_ms {
+            return Err(SettingError::DebounceOutOfRange { max: m.max_debounce_ms });
+        }
+        Ok(())
     }
 
     pub fn restore_defaults(&mut self, now: Instant) {
-        self.replace_settings((self.model.defaults)(), now);
+        self.settings = (self.model.defaults)();
+        self.edited(now);
     }
 
     fn edited(&mut self, now: Instant) {

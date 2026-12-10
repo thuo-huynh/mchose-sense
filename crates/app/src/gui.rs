@@ -249,6 +249,8 @@ impl App {
         ui.label(RichText::new("Nút DPI trên chuột xoay vòng qua các mức này").size(13.0).color(MUTED));
         let stages = self.mouse.settings().dpi_stages.clone();
         let active = self.mouse.settings().active_stage;
+        // Importing a profile or restoring defaults can change the stage count.
+        self.selected_stage = self.selected_stage.min(stages.len().saturating_sub(1));
         ui.horizontal(|ui| {
             for (i, dpi) in stages.iter().enumerate() {
                 let selected = i == self.selected_stage;
@@ -351,10 +353,10 @@ impl App {
                         .map_err(|e| e.to_string())
                         .and_then(|text| import_profile(&text).map_err(|e| e.to_string()));
                     self.notice = Some(match result {
-                        Ok(settings) => {
-                            self.mouse.replace_settings(settings, now);
-                            "Đã nhập profile".into()
-                        }
+                        Ok(settings) => match self.mouse.replace_settings(settings, now) {
+                            Ok(()) => "Đã nhập profile".into(),
+                            Err(e) => format!("Profile không hợp với chuột này: {e}"),
+                        },
                         Err(e) => format!("Không nhập được: {e}"),
                     });
                 }

@@ -115,3 +115,40 @@ mod auto_apply {
         assert_eq!(m.tick(Instant::now()), WriteStatus::Idle);
     }
 }
+
+mod replacing_all_settings {
+    use super::*;
+    use mchose_core::settings::Settings;
+
+    #[test]
+    fn settings_from_a_profile_that_break_the_models_limits_are_rejected() {
+        let mut m = mouse();
+        let mut bad = Settings::a5_v2_ultra_defaults();
+        bad.dpi_stages = vec![400, 800];
+        bad.active_stage = 3;
+        assert_eq!(m.replace_settings(bad, Instant::now()), Err(SettingError::NoSuchDpiStage { max: 5 }));
+
+        let mut bad = Settings::a5_v2_ultra_defaults();
+        bad.dpi_stages[0] = 40000;
+        assert_eq!(
+            m.replace_settings(bad, Instant::now()),
+            Err(SettingError::DpiOutOfRange { min: 50, max: 30000 })
+        );
+
+        let mut bad = Settings::a5_v2_ultra_defaults();
+        bad.polling_hz = 3000;
+        assert_eq!(m.replace_settings(bad, Instant::now()), Err(SettingError::UnsupportedPollingRate(3000)));
+
+        assert_eq!(m.settings(), &Settings::a5_v2_ultra_defaults());
+    }
+
+    #[test]
+    fn valid_settings_from_a_profile_replace_everything() {
+        let mut m = mouse();
+        let mut good = Settings::a5_v2_ultra_defaults();
+        good.dpi_stages = vec![1000, 2000];
+        good.active_stage = 1;
+        m.replace_settings(good.clone(), Instant::now()).unwrap();
+        assert_eq!(m.settings(), &good);
+    }
+}

@@ -1852,7 +1852,7 @@ dependencies = [
 
 [[package]]
 name = "mchose-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1861,7 +1861,7 @@ dependencies = [
 
 [[package]]
 name = "mchose-sense"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hidapi",
  "mchose-core",

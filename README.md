@@ -19,7 +19,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/app.png" width="60%" alt="mchose-sense: buttons, DPI, performance and other settings on one page">
+  <img src="docs/screenshots/app.png" width="45%" alt="mchose-sense in light mode: buttons, DPI, performance and other settings on one page">
+  <img src="docs/screenshots/app-dark.png" width="45%" alt="mchose-sense in dark mode">
 </p>
 
 > **Preview release.** The whole app works, but it does **not write to the mouse yet**: MCHOSE's

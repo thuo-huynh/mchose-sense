@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/app.png" width="45%" alt="mchose-sense in light mode: buttons, DPI, performance and other settings on one page">
-  <img src="docs/screenshots/app-dark.png" width="45%" alt="mchose-sense in dark mode">
+  <img src="docs/screenshots/app.png" width="40%" alt="mchose-sense in light mode">
+  <img src="docs/screenshots/app-dark.png" width="40%" alt="mchose-sense in dark mode">
 </p>
 
 > **Preview release.** The whole app works, but it does **not write to the mouse yet**: MCHOSE's
@@ -79,8 +79,7 @@ It never sends guessed bytes and never touches firmware.
 3. **Plug in** your mouse or its receiver.
 
 > Builds are not signed yet. Windows: **More info → Run anyway**. macOS: right-click the app → **Open**.
-> Linux: allow access to the mouse with [`packaging/99-mchose.rules`](packaging/99-mchose.rules).
-> If the window doesn't open (virtual machines, remote desktop), start it with `MCHOSE_RENDERER=glow`.
+> Linux: needs WebKitGTK (`libwebkit2gtk-4.1-0`); allow access to the mouse with [`packaging/99-mchose.rules`](packaging/99-mchose.rules).
 
 ## Which mice?
 
@@ -133,19 +132,25 @@ Tải bản mới nhất ở [Releases](https://github.com/thuo-huynh/mchose-sen
 
 ## For developers
 
-mchose-sense is written in Rust with [egui](https://github.com/emilk/egui) and
-[hidapi](https://github.com/ruabmbua/hidapi-rs).
+mchose-sense is written in Rust with [Tauri 2](https://tauri.app) and
+[hidapi](https://github.com/ruabmbua/hidapi-rs). The window is React, Tailwind CSS and Radix,
+in the same style as [Earmate for Sony](https://github.com/thuo-huynh/earmate-for-sony).
 
 ```sh
-cargo test                                   # run the tests
-cargo run -p mchose-sense                    # open the app
+cargo test                                   # Rust tests
+(cd crates/app/ui && npm ci && npm test)     # UI tests
+(cd crates/app/ui && npm run dev)            # preview the UI in a browser, with a demo mouse
+(cd crates/app/ui && npm run build) && cargo run -p mchose-sense   # open the app
 cargo run -p mchose-sense -- probe [--all]   # list HID interfaces
 ```
+
+On Linux, building needs `libwebkit2gtk-4.1-dev`.
 
 | Folder | Inside |
 |--------|--------|
 | `crates/core` | `Mouse`, the one interface the app uses: settings, validation, auto-save, profiles. Fully tested through a fake HID transport. |
-| `crates/app` | The window (egui), the `hidapi` transport and the `probe` command. |
+| `crates/app` | The Tauri window, the `hidapi` transport and the `probe` command. `src/bridge.rs` is all the window sees and may ask for. |
+| `crates/app/ui` | The window's UI (React, Tailwind CSS, Radix, Motion). |
 | `tools/webhid-capture.js` | Records what M HUB Web sends to the mouse. |
 | `docs/adr/` | The big decisions, starting with [never sending uncaptured bytes](docs/adr/0001-never-send-uncaptured-bytes.md). |
 | `packaging/` | Linux udev rule. |

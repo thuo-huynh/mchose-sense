@@ -38,11 +38,27 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/app/ui/package-lock.json
+      - name: Linux libraries for the window
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - name: Build the UI
+        working-directory: crates/app/ui
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: Test
         if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --locked
       - name: Build
-        run: cargo build --release --locked -p mchose-sense --target ${{ matrix.target }}
+        run: cargo build --release --locked -p mchose-sense --features mchose-sense/custom-protocol --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |

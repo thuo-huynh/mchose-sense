@@ -42,7 +42,9 @@ pub fn open_first() -> Option<(HidapiTransport, &'static DeviceModel)> {
     for model in MODELS {
         for id in model.ids {
             let info = api.device_list().find(|d| {
-                d.vendor_id() == id.vendor_id && d.product_id() == id.product_id && is_vendor_page(d.usage_page())
+                d.vendor_id() == id.vendor_id
+                    && d.product_id() == id.product_id
+                    && is_vendor_page(d.usage_page())
             });
             if let Some(info) = info {
                 if let Ok(device) = info.open_device(&api) {
@@ -67,18 +69,34 @@ pub fn probe(all: bool) -> Result<(), String> {
                 d.product_string().unwrap_or_default()
             )
             .to_lowercase();
-            all || names.contains("mchose") || names.contains("maicong") || is_vendor_page(d.usage_page())
+            all || names.contains("mchose")
+                || names.contains("maicong")
+                || is_vendor_page(d.usage_page())
         })
         .collect();
-    rows.sort_by_key(|d| (d.vendor_id(), d.product_id(), d.interface_number(), d.usage_page()));
+    rows.sort_by_key(|d| {
+        (
+            d.vendor_id(),
+            d.product_id(),
+            d.interface_number(),
+            d.usage_page(),
+        )
+    });
 
     if rows.is_empty() {
         println!("Không thấy thiết bị HID nào phù hợp. Thử `mchose-sense probe --all`.");
         return Ok(());
     }
-    println!("{:<11} {:>5} {:<12} {:<7} tên", "VID:PID", "iface", "usage page", "usage");
+    println!(
+        "{:<11} {:>5} {:<12} {:<7} tên",
+        "VID:PID", "iface", "usage page", "usage"
+    );
     for d in rows {
-        let marker = if is_vendor_page(d.usage_page()) { "  <- vendor (cấu hình?)" } else { "" };
+        let marker = if is_vendor_page(d.usage_page()) {
+            "  <- vendor (cấu hình?)"
+        } else {
+            ""
+        };
         println!(
             "{:04x}:{:04x}  {:>5} 0x{:04x}       0x{:04x}  {} {}{}",
             d.vendor_id(),

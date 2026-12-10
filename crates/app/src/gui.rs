@@ -183,7 +183,7 @@ struct Callout {
     combo: Pos2,
 }
 
-const PHOTO_RECT: (f32, f32, f32, f32) = (259.0, 20.0, 262.0, 495.0);
+const PHOTO_RECT: (f32, f32, f32, f32) = (259.0, 12.0, 262.0, 510.0);
 const CALLOUTS: [Callout; 5] = [
     Callout {
         button: ButtonId::Left,

@@ -1,0 +1,27 @@
+name: Add the Windows exe to a release
+
+# Older releases only have the Windows zip. This takes the exe out of the zip and attaches it
+# on its own, so every release can be downloaded and run without unzipping.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, such as v0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  add-exe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attach the exe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "*windows-msvc.zip" -D dl
+          unzip -q dl/*.zip -d dl/x
+          cp "$(find dl/x -name mchose-sense.exe | head -1)" "mchose-sense-${TAG}-windows-x64.exe"
+          gh release upload "$TAG" "mchose-sense-${TAG}-windows-x64.exe" -R "$GITHUB_REPOSITORY" --clobber

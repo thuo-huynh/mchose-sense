@@ -75,8 +75,7 @@ It never sends guessed bytes and never touches firmware.
 
 1. **Download** from [Releases](https://github.com/thuo-huynh/mchose-sense/releases): on Windows the single `mchose-sense-…-windows-x64.exe` (nothing to unzip or install), on macOS and Linux the archive for your system.
 2. **Open** `mchose-sense` (`mchose-sense.exe` on Windows).
-3. **Plug in** your mouse or its receiver. To see your real mouse instead of the drawing, put a top-down
-   photo named `a5-v2-ultra.png` in an `images` folder next to the app.
+3. **Plug in** your mouse or its receiver.
 
 > Builds are not signed yet. Windows: **More info → Run anyway**. macOS: right-click the app → **Open**.
 > Linux: allow access to the mouse with [`packaging/99-mchose.rules`](packaging/99-mchose.rules).
@@ -155,4 +154,5 @@ Planned work lives in [Issues](https://github.com/thuo-huynh/mchose-sense/issues
 ---
 
 <sub>mchose-sense is free software under the <a href="LICENSE">MIT licence</a>. It is an independent project, not
-made by or affiliated with MCHOSE. MCHOSE and product names are trademarks of their owners.</sub>
+made by or affiliated with MCHOSE. MCHOSE and product names are trademarks of their owners. The product photo is MCHOSE's and is
+used only to show which button is which.</sub>

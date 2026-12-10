@@ -2,7 +2,6 @@
 //! Every change goes through `Mouse`, which writes it to the mouse on its own
 //! once the user stops adjusting.
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, ComboBox, Pos2, Rect, RichText, Stroke, Vec2};
@@ -110,11 +109,11 @@ fn action_label(a: &Action) -> String {
 fn status_text(status: &WriteStatus, connected: bool) -> (String, Color32) {
     match status {
         WriteStatus::Idle if connected => ("Đã kết nối".into(), MUTED),
-        WriteStatus::Idle => ("Chưa nhận diện được chuột".into(), Color32::from_rgb(0x9A, 0x4B, 0x00)),
+        WriteStatus::Idle => ("Chưa kết nối".into(), Color32::from_rgb(0x9A, 0x4B, 0x00)),
         WriteStatus::Pending => ("Đang ghi vào chuột…".into(), MUTED),
         WriteStatus::Saved => ("Đã lưu vào chuột ✓".into(), Color32::from_rgb(0x1A, 0x7F, 0x37)),
         WriteStatus::Failed(WriteError::ProtocolNotCaptured) => (
-            "Chưa ghi được: giao thức của chuột này chưa được capture".into(),
+            "Chưa ghi vào chuột: giao thức chưa được capture".into(),
             Color32::from_rgb(0x9A, 0x4B, 0x00),
         ),
         WriteStatus::Failed(WriteError::Transport(TransportError::PermissionDenied)) => (
@@ -125,82 +124,169 @@ fn status_text(status: &WriteStatus, connected: bool) -> (String, Color32) {
     }
 }
 
-/// Optional product photo, looked up at runtime so the repo does not ship
-/// MCHOSE's artwork. See README for where to put it.
-fn photo_path(model_file: &str) -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("images").join(model_file));
-        }
+/// Top-down product photo, embedded so the app shows the real mouse out of the box.
+const A5_PHOTO: &[u8] = include_bytes!("../assets/a5-v2-ultra.png");
+
+const CARD: Color32 = Color32::WHITE;
+const BORDER: Color32 = Color32::from_rgb(0xDA, 0xDD, 0xE3);
+const SOFT: Color32 = Color32::from_rgb(0xE6, 0xE7, 0xEB);
+const GOOD: Color32 = Color32::from_rgb(0x1A, 0x7F, 0x37);
+const WARN: Color32 = Color32::from_rgb(0x9A, 0x4B, 0x00);
+const DANGER: Color32 = Color32::from_rgb(0xB3, 0x26, 0x1E);
+
+fn apply_theme(ctx: &egui::Context) {
+    use egui::{CornerRadius, FontFamily, FontId, TextStyle};
+    let mut style = (*ctx.global_style()).clone();
+    style.text_styles = [
+        (TextStyle::Heading, FontId::new(22.0, FontFamily::Proportional)),
+        (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(15.0, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(14.0, FontFamily::Monospace)),
+    ]
+    .into();
+    style.spacing.button_padding = Vec2::new(14.0, 8.0);
+    style.spacing.interact_size.y = 36.0;
+    style.spacing.item_spacing = Vec2::new(10.0, 10.0);
+    style.spacing.slider_rail_height = 6.0;
+
+    let mut v = egui::Visuals::light();
+    v.panel_fill = BG;
+    v.window_fill = CARD;
+    v.extreme_bg_color = CARD;
+    v.override_text_color = Some(INK);
+    v.selection.bg_fill = ACCENT;
+    v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+    let r = CornerRadius::same(10);
+    for (w, fill, stroke) in [
+        (&mut v.widgets.inactive, CARD, BORDER),
+        (&mut v.widgets.hovered, Color32::from_rgb(0xF7, 0xF8, 0xFA), Color32::from_rgb(0xB8, 0xBE, 0xC9)),
+        (&mut v.widgets.active, Color32::from_rgb(0xEE, 0xF1, 0xF7), INK),
+        (&mut v.widgets.open, CARD, INK),
+    ] {
+        // bg_fill paints slider rails and checkboxes; weak_bg_fill paints buttons and combo boxes.
+        w.bg_fill = SOFT;
+        w.weak_bg_fill = fill;
+        w.bg_stroke = Stroke::new(1.0, stroke);
+        w.corner_radius = r;
+        w.fg_stroke = Stroke::new(1.5, INK);
+        w.expansion = 0.0;
     }
-    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
-        candidates.push(PathBuf::from(home).join(".config/mchose-sense/images").join(model_file));
-    }
-    candidates.push(PathBuf::from("images").join(model_file));
-    candidates.into_iter().find(|p| p.is_file()).and_then(|p| p.canonicalize().ok())
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, SOFT);
+    v.slider_trailing_fill = true;
+    v.widgets.noninteractive.corner_radius = r;
+    v.menu_corner_radius = CornerRadius::same(12);
+    v.window_corner_radius = CornerRadius::same(12);
+    style.visuals = v;
+    ctx.set_global_style(style);
 }
 
-/// Vector stand-in for the product photo: a top-down mouse traced from the
-/// design mock-up (220×380 units), scaled into `rect`.
-fn draw_mouse_outline(painter: &egui::Painter, rect: Rect) {
-    let sx = rect.width() / 220.0;
-    let sy = rect.height() / 380.0;
-    let p = |x: f32, y: f32| Pos2::new(rect.min.x + x * sx, rect.min.y + y * sy);
-    let cubic = |pts: &mut Vec<Pos2>, a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)| {
-        for i in 0..=16 {
-            let t = i as f32 / 16.0;
-            let u = 1.0 - t;
-            let x = u * u * u * a.0 + 3.0 * u * u * t * b.0 + 3.0 * u * t * t * c.0 + t * t * t * d.0;
-            let y = u * u * u * a.1 + 3.0 * u * u * t * b.1 + 3.0 * u * t * t * c.1 + t * t * t * d.1;
-            pts.push(p(x, y));
+/// A white rounded card holding one section.
+fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(CARD)
+        .corner_radius(egui::CornerRadius::same(16))
+        .inner_margin(egui::Margin::same(22))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+fn section_title(ui: &mut egui::Ui, title: &str, hint: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).size(18.0).strong());
+        if !hint.is_empty() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(hint).size(13.0).color(MUTED));
+            });
         }
-    };
-    let mut body = Vec::new();
-    cubic(&mut body, (110.0, 10.0), (50.0, 10.0), (28.0, 60.0), (28.0, 130.0));
-    cubic(&mut body, (30.0, 280.0), (32.0, 345.0), (70.0, 372.0), (110.0, 372.0));
-    cubic(&mut body, (110.0, 372.0), (150.0, 372.0), (188.0, 345.0), (190.0, 280.0));
-    cubic(&mut body, (192.0, 130.0), (192.0, 60.0), (170.0, 10.0), (110.0, 10.0));
-    let edge = Stroke::new(2.0, Color32::from_rgb(0xC4, 0xC8, 0xD0));
-    let seam = Stroke::new(1.5, Color32::from_rgb(0x2A, 0x2D, 0x34));
-    // Side buttons sit under the body's left edge.
-    for y in [118.0, 168.0] {
-        painter.rect(
-            Rect::from_min_max(p(6.0, y), p(32.0, y + 40.0)),
-            egui::CornerRadius::same(4),
-            Color32::from_rgb(0xE6, 0xE7, 0xEB),
-            edge,
-            egui::StrokeKind::Inside,
-        );
+    });
+}
+
+/// One settings row: label on the left, control on the right.
+fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(40.0);
+        ui.label(label);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    });
+}
+
+/// Pill-shaped segmented control. Returns the index clicked, if any.
+fn segmented(ui: &mut egui::Ui, labels: &[String], selected: usize) -> Option<usize> {
+    let mut clicked = None;
+    egui::Frame::new()
+        .fill(SOFT)
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin::same(3))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            // Inside a right-aligned row items are laid out right to left, so add
+            // them in reverse to keep the options reading left to right.
+            let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
+            ui.horizontal(|ui| {
+                let mut order: Vec<usize> = (0..labels.len()).collect();
+                if rtl {
+                    order.reverse();
+                }
+                for i in order {
+                    let label = &labels[i];
+                    let on = i == selected;
+                    let text = RichText::new(label).size(14.0).color(if on { INK } else { MUTED });
+                    let text = if on { text.strong() } else { text };
+                    let b = egui::Button::new(text)
+                        .fill(if on { CARD } else { Color32::TRANSPARENT })
+                        .stroke(Stroke::NONE)
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .min_size(Vec2::new(56.0, 30.0));
+                    if ui.add(b).clicked() {
+                        clicked = Some(i);
+                    }
+                }
+            });
+        });
+    clicked
+}
+
+/// iOS-style switch. Returns true when flipped.
+fn switch(ui: &mut egui::Ui, on: &mut bool) -> bool {
+    let size = Vec2::new(44.0, 24.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
     }
-    painter.add(egui::Shape::convex_polygon(body, Color32::WHITE, edge));
-    painter.line_segment([p(110.0, 10.0), p(110.0, 150.0)], seam);
-    let mut split = Vec::new();
-    for i in 0..=16 {
-        let t = i as f32 / 16.0;
-        let u = 1.0 - t;
-        split.push(p(u * u * 28.0 + 2.0 * u * t * 110.0 + t * t * 192.0, u * u * 150.0 + 2.0 * u * t * 176.0 + t * t * 150.0));
-    }
-    painter.add(egui::Shape::line(split, seam));
-    painter.rect_filled(Rect::from_min_max(p(98.0, 48.0), p(122.0, 100.0)), egui::CornerRadius::same(12), INK);
+    let t = ui.ctx().animate_bool_responsive(response.id, *on);
+    let bg = if *on { ACCENT } else { Color32::from_rgb(0xC9, 0xCD, 0xD5) };
+    ui.painter().rect_filled(rect, egui::CornerRadius::same(12), bg);
+    let x = egui::lerp((rect.left() + 12.0)..=(rect.right() - 12.0), t);
+    ui.painter().circle_filled(Pos2::new(x, rect.center().y), 9.0, Color32::WHITE);
+    response.changed()
+}
+
+fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
+    egui::Frame::new()
+        .fill(CARD)
+        .corner_radius(egui::CornerRadius::same(255))
+        .inner_margin(egui::Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).size(12.5).color(color));
+        });
 }
 
 struct App {
     mouse: Mouse<Box<dyn HidTransport>>,
     connected: bool,
     selected_stage: usize,
-    photo: Option<String>,
     notice: Option<String>,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        let mut visuals = egui::Visuals::light();
-        visuals.panel_fill = BG;
-        visuals.selection.bg_fill = ACCENT;
-        visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-        cc.egui_ctx.set_visuals(visuals);
+        apply_theme(&cc.egui_ctx);
 
         let (transport, model, connected): (Box<dyn HidTransport>, _, bool) = match hid::open_first() {
             Some((t, model)) => (Box::new(t), model, true),
@@ -208,65 +294,61 @@ impl App {
         };
         let mouse = Mouse::new(transport, model);
         let selected_stage = mouse.settings().active_stage;
-        App {
-            mouse,
-            connected,
-            selected_stage,
-            photo: photo_path("a5-v2-ultra.png").map(|p| format!("file://{}", p.display())),
-            notice: None,
-        }
+        App { mouse, connected, selected_stage, notice: None }
     }
 
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.label(RichText::new(self.mouse.model().name).size(22.0).strong().color(INK));
+            ui.label(RichText::new("MCHOSE").size(13.0).strong().color(MUTED));
+            ui.label(RichText::new(self.mouse.model().name).size(26.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (text, color) = status_text(self.mouse.status(), self.connected);
-                ui.label(RichText::new(text).size(13.0).color(color));
+                chip(ui, &text, color);
+                if self.connected {
+                    chip(ui, "Đã kết nối", GOOD);
+                }
             });
         });
         if !self.connected {
             ui.label(
                 RichText::new(
-                    "Chạy `mchose-sense probe` khi đã cắm chuột rồi gửi kết quả VID:PID để thêm hỗ trợ. \
+                    "Chưa thấy chuột. Cắm chuột hoặc receiver, rồi chạy `mchose-sense probe` để lấy VID:PID. \
                      Bạn vẫn có thể chỉnh thử trên giao diện.",
                 )
-                .size(12.0)
+                .size(13.0)
                 .color(MUTED),
             );
         }
     }
 
     fn buttons_section(&mut self, ui: &mut egui::Ui, now: Instant) {
-        ui.label(RichText::new("Nút bấm").size(17.0).strong().color(INK));
+        section_title(ui, "Nút bấm", "Chọn hành động cho từng nút");
         let (area, _) = ui.allocate_exact_size(Vec2::new(PAGE_WIDTH, 540.0), egui::Sense::hover());
         let at = |p: Pos2| area.min + p.to_vec2();
         let (px, py, pw, ph) = PHOTO_RECT;
         let photo_rect = Rect::from_min_size(at(Pos2::new(px, py)), Vec2::new(pw, ph));
-        match &self.photo {
-            Some(uri) => {
-                egui::Image::new(uri.as_str()).paint_at(ui, photo_rect);
-            }
-            None => draw_mouse_outline(ui.painter(), photo_rect),
-        }
+        egui::Image::from_bytes("bytes://a5-v2-ultra.png", A5_PHOTO).paint_at(ui, photo_rect);
+
         let line = Stroke::new(1.5, Color32::from_rgb(0x9A, 0xA0, 0xAB));
         for c in &CALLOUTS {
             let left_side = c.combo.x < 300.0;
-            let anchor = Pos2::new(if left_side { c.combo.x + 220.0 } else { c.combo.x }, c.combo.y + 28.0);
+            let anchor = Pos2::new(if left_side { c.combo.x + 220.0 } else { c.combo.x }, c.combo.y + 38.0);
             ui.painter().line_segment([at(anchor), at(c.dot)], line);
             ui.painter().circle(at(c.dot), 6.0, INK, Stroke::new(2.0, Color32::WHITE));
         }
         for c in &CALLOUTS {
-            let rect = Rect::from_min_size(at(c.combo), Vec2::new(220.0, 56.0));
+            let rect = Rect::from_min_size(at(c.combo), Vec2::new(220.0, 64.0));
             let current = self.mouse.settings().buttons.get(&c.button).cloned().unwrap_or(Action::Disabled);
             let mut chosen = None;
             // A child Ui placed inside the already-allocated area, so the
             // dropdowns don't push the following sections down.
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-            child.label(RichText::new(c.label).size(12.0).color(MUTED));
+            child.spacing_mut().item_spacing.y = 4.0;
+            child.label(RichText::new(c.label).size(12.5).color(MUTED));
             ComboBox::from_id_salt(c.label)
-                .width(210.0)
-                .selected_text(action_label(&current))
+                .width(220.0)
+                .height(420.0)
+                .selected_text(RichText::new(action_label(&current)).strong())
                 .show_ui(&mut child, |ui| {
                     for a in action_choices() {
                         if ui.selectable_label(a == current, action_label(&a)).clicked() {
@@ -281,129 +363,187 @@ impl App {
     }
 
     fn dpi_section(&mut self, ui: &mut egui::Ui, now: Instant) {
-        ui.label(RichText::new("DPI").size(17.0).strong().color(INK));
-        ui.label(RichText::new("Nút DPI trên chuột xoay vòng qua các mức này").size(13.0).color(MUTED));
         let stages = self.mouse.settings().dpi_stages.clone();
         let active = self.mouse.settings().active_stage;
         // Importing a profile or restoring defaults can change the stage count.
         self.selected_stage = self.selected_stage.min(stages.len().saturating_sub(1));
-        ui.horizontal(|ui| {
-            for (i, dpi) in stages.iter().enumerate() {
-                let selected = i == self.selected_stage;
-                let text = RichText::new(format!("Mức {}{}\n{}", i + 1, if i == active { " ●" } else { "" }, dpi))
-                    .size(16.0)
-                    .color(if selected { INK } else { MUTED });
-                let button = egui::Button::new(text)
-                    .min_size(Vec2::new(150.0, 56.0))
-                    .fill(Color32::WHITE)
-                    .stroke(Stroke::new(2.0, if selected { INK } else { STAGE_COLORS[i % 5] }));
-                if ui.add(button).clicked() {
-                    self.selected_stage = i;
-                }
-            }
-        });
         let model = self.mouse.model();
-        let mut value = stages[self.selected_stage];
-        ui.horizontal(|ui| {
-            ui.spacing_mut().slider_width = PAGE_WIDTH - 220.0;
-            let changed = ui
-                .add(egui::Slider::new(&mut value, model.dpi_min..=model.dpi_max).step_by(model.dpi_step as f64))
-                .changed();
-            if changed {
-                let _ = self.mouse.set_dpi_stage(self.selected_stage, value, now);
-            }
-        });
-        ui.horizontal(|ui| {
-            if ui.button("Dùng mức này ngay").clicked() {
-                let _ = self.mouse.set_active_dpi_stage(self.selected_stage, now);
-            }
+        card(ui, |ui| {
+            section_title(ui, "DPI", "Nút DPI trên chuột xoay vòng qua các mức này");
+            ui.add_space(4.0);
+            let gap = 10.0;
+            let w = (ui.available_width() - gap * (stages.len() as f32 - 1.0)) / stages.len() as f32;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for (i, dpi) in stages.iter().enumerate() {
+                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 76.0), egui::Sense::click());
+                    let selected = i == self.selected_stage;
+                    let p = ui.painter();
+                    let fill = if selected { Color32::from_rgb(0xF7, 0xF8, 0xFA) } else { CARD };
+                    let stroke = if selected {
+                        Stroke::new(2.0, INK)
+                    } else if resp.hovered() {
+                        Stroke::new(1.0, Color32::from_rgb(0xB8, 0xBE, 0xC9))
+                    } else {
+                        Stroke::new(1.0, BORDER)
+                    };
+                    p.rect(rect, egui::CornerRadius::same(14), fill, stroke, egui::StrokeKind::Inside);
+                    let color = STAGE_COLORS[i % STAGE_COLORS.len()];
+                    p.circle_filled(rect.min + Vec2::new(20.0, 22.0), 5.0, color);
+                    p.text(
+                        rect.min + Vec2::new(32.0, 22.0),
+                        egui::Align2::LEFT_CENTER,
+                        format!("Mức {}", i + 1),
+                        egui::FontId::proportional(12.5),
+                        MUTED,
+                    );
+                    if i == active {
+                        p.text(
+                            rect.right_top() + Vec2::new(-14.0, 22.0),
+                            egui::Align2::RIGHT_CENTER,
+                            "Đang dùng",
+                            egui::FontId::proportional(11.5),
+                            ACCENT,
+                        );
+                    }
+                    p.text(
+                        rect.min + Vec2::new(14.0, 52.0),
+                        egui::Align2::LEFT_CENTER,
+                        dpi.to_string(),
+                        egui::FontId::proportional(24.0),
+                        INK,
+                    );
+                    if resp.clicked() {
+                        self.selected_stage = i;
+                    }
+                }
+            });
+            ui.add_space(6.0);
+            let mut value = stages[self.selected_stage];
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("Mức {}", self.selected_stage + 1)).color(MUTED));
+                ui.spacing_mut().slider_width = ui.available_width() - 120.0;
+                let slider = egui::Slider::new(&mut value, model.dpi_min..=model.dpi_max)
+                    .step_by(model.dpi_step as f64)
+                    .show_value(false);
+                let a = ui.add(slider).changed();
+                let b = ui
+                    .add(egui::DragValue::new(&mut value).range(model.dpi_min..=model.dpi_max).speed(50))
+                    .changed();
+                if a || b {
+                    value = (value / model.dpi_step) * model.dpi_step;
+                    let _ = self.mouse.set_dpi_stage(self.selected_stage, value, now);
+                }
+            });
+            ui.horizontal(|ui| {
+                let is_active = self.selected_stage == active;
+                if ui.add_enabled(!is_active, egui::Button::new("Dùng mức này ngay")).clicked() {
+                    let _ = self.mouse.set_active_dpi_stage(self.selected_stage, now);
+                }
+            });
+            ui.separator();
             let mut bt = self.mouse.settings().dpi_over_bluetooth;
-            if ui.checkbox(&mut bt, "Dùng cùng DPI này khi kết nối Bluetooth (thử nghiệm)").changed() {
-                self.mouse.set_dpi_over_bluetooth(bt, now);
-            }
+            row(ui, "Dùng cùng DPI khi kết nối Bluetooth", |ui| {
+                if switch(ui, &mut bt) {
+                    self.mouse.set_dpi_over_bluetooth(bt, now);
+                }
+                ui.label(RichText::new("thử nghiệm").size(12.0).color(WARN));
+            });
         });
     }
 
     fn performance_section(&mut self, ui: &mut egui::Ui, now: Instant) {
-        ui.label(RichText::new("Hiệu năng").size(17.0).strong().color(INK));
         let s = self.mouse.settings().clone();
         let model = self.mouse.model();
-        ui.horizontal(|ui| {
-            ui.label("Tần số phản hồi (Hz)");
-            for &hz in model.polling_rates {
-                if ui.selectable_label(s.polling_hz == hz, hz.to_string()).clicked() {
-                    let _ = self.mouse.set_polling_rate(hz, now);
+        card(ui, |ui| {
+            section_title(ui, "Hiệu năng", "");
+            row(ui, "Tần số phản hồi (Hz)", |ui| {
+                let labels: Vec<String> = model.polling_rates.iter().map(|hz| hz.to_string()).collect();
+                let sel = model.polling_rates.iter().position(|&hz| hz == s.polling_hz).unwrap_or(0);
+                if let Some(i) = segmented(ui, &labels, sel) {
+                    let _ = self.mouse.set_polling_rate(model.polling_rates[i], now);
                 }
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Khoảng cách nhấc (LOD)");
-            for (lod, label) in [(Lod::Mm07, "0.7 mm"), (Lod::Mm1, "1 mm"), (Lod::Mm2, "2 mm")] {
-                if ui.selectable_label(s.lod == lod, label).clicked() {
-                    self.mouse.set_lod(lod, now);
+            });
+            row(ui, "Khoảng cách nhấc (LOD)", |ui| {
+                let lods = [Lod::Mm07, Lod::Mm1, Lod::Mm2];
+                let labels = ["0.7 mm", "1 mm", "2 mm"].map(String::from);
+                let sel = lods.iter().position(|&l| l == s.lod).unwrap_or(1);
+                if let Some(i) = segmented(ui, &labels, sel) {
+                    self.mouse.set_lod(lods[i], now);
                 }
+            });
+            row(ui, "Debounce", |ui| {
+                let mut ms = s.debounce_ms;
+                ui.label(RichText::new(format!("{ms} ms")).strong());
+                ui.spacing_mut().slider_width = 240.0;
+                if ui.add(egui::Slider::new(&mut ms, 0..=model.max_debounce_ms).show_value(false)).changed() {
+                    let _ = self.mouse.set_debounce(ms, now);
+                }
+            });
+            ui.separator();
+            for (flag, label) in [
+                (SensorFlag::MotionSync, "Motion Sync"),
+                (SensorFlag::AngleSnapping, "Angle Snapping"),
+                (SensorFlag::RippleControl, "Ripple Control"),
+            ] {
+                let mut on = s.sensor_flag(flag);
+                row(ui, label, |ui| {
+                    if switch(ui, &mut on) {
+                        self.mouse.set_sensor_flag(flag, on, now);
+                    }
+                });
             }
         });
-        ui.horizontal(|ui| {
-            ui.label("Debounce");
-            let mut ms = s.debounce_ms;
-            if ui.add(egui::Slider::new(&mut ms, 0..=model.max_debounce_ms).suffix(" ms")).changed() {
-                let _ = self.mouse.set_debounce(ms, now);
-            }
-        });
-        for (flag, label) in [
-            (SensorFlag::MotionSync, "Motion Sync"),
-            (SensorFlag::AngleSnapping, "Angle Snapping"),
-            (SensorFlag::RippleControl, "Ripple Control"),
-        ] {
-            let mut on = s.sensor_flag(flag);
-            if ui.checkbox(&mut on, label).changed() {
-                self.mouse.set_sensor_flag(flag, on, now);
-            }
-        }
     }
 
     fn other_section(&mut self, ui: &mut egui::Ui, now: Instant) {
-        ui.label(RichText::new("Khác").size(17.0).strong().color(INK));
         let sleep = self.mouse.settings().sleep_secs;
-        ui.horizontal(|ui| {
-            ui.label("Tự ngủ sau");
-            for (secs, label) in [(30, "30 giây"), (60, "1 phút"), (300, "5 phút")] {
-                if ui.selectable_label(sleep == secs, label).clicked() {
-                    self.mouse.set_sleep_timeout(secs, now);
+        card(ui, |ui| {
+            section_title(ui, "Khác", "");
+            row(ui, "Tự ngủ sau", |ui| {
+                let options = [(30, "30 giây"), (60, "1 phút"), (300, "5 phút"), (600, "10 phút")];
+                let labels: Vec<String> = options.iter().map(|(_, l)| l.to_string()).collect();
+                let sel = options.iter().position(|(s, _)| *s == sleep).unwrap_or(1);
+                if let Some(i) = segmented(ui, &labels, sel) {
+                    self.mouse.set_sleep_timeout(options[i].0, now);
                 }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Xuất profile").clicked() {
+                    if let Some(path) = rfd::FileDialog::new().set_file_name("mchose-profile.json").save_file() {
+                        self.notice = Some(match std::fs::write(&path, export_profile(self.mouse.settings())) {
+                            Ok(()) => format!("Đã lưu {}", path.display()),
+                            Err(e) => format!("Không lưu được: {e}"),
+                        });
+                    }
+                }
+                if ui.button("Nhập profile").clicked() {
+                    if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
+                        let result = std::fs::read_to_string(&path)
+                            .map_err(|e| e.to_string())
+                            .and_then(|text| import_profile(&text).map_err(|e| e.to_string()));
+                        self.notice = Some(match result {
+                            Ok(settings) => match self.mouse.replace_settings(settings, now) {
+                                Ok(()) => "Đã nhập profile".into(),
+                                Err(e) => format!("Profile không hợp với chuột này: {e}"),
+                            },
+                            Err(e) => format!("Không nhập được: {e}"),
+                        });
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let b = egui::Button::new(RichText::new("Khôi phục mặc định").color(DANGER))
+                        .stroke(Stroke::new(1.0, Color32::from_rgb(0xE5, 0xB4, 0xB0)));
+                    if ui.add(b).clicked() {
+                        self.mouse.restore_defaults(now);
+                    }
+                });
+            });
+            if let Some(n) = &self.notice {
+                ui.label(RichText::new(n).size(12.5).color(MUTED));
             }
         });
-        ui.horizontal(|ui| {
-            if ui.button("Xuất profile").clicked() {
-                if let Some(path) = rfd::FileDialog::new().set_file_name("mchose-profile.json").save_file() {
-                    self.notice = Some(match std::fs::write(&path, export_profile(self.mouse.settings())) {
-                        Ok(()) => format!("Đã lưu {}", path.display()),
-                        Err(e) => format!("Không lưu được: {e}"),
-                    });
-                }
-            }
-            if ui.button("Nhập profile").clicked() {
-                if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
-                    let result = std::fs::read_to_string(&path)
-                        .map_err(|e| e.to_string())
-                        .and_then(|text| import_profile(&text).map_err(|e| e.to_string()));
-                    self.notice = Some(match result {
-                        Ok(settings) => match self.mouse.replace_settings(settings, now) {
-                            Ok(()) => "Đã nhập profile".into(),
-                            Err(e) => format!("Profile không hợp với chuột này: {e}"),
-                        },
-                        Err(e) => format!("Không nhập được: {e}"),
-                    });
-                }
-            }
-            if ui.button(RichText::new("Khôi phục mặc định").color(Color32::from_rgb(0xB3, 0x26, 0x1E))).clicked() {
-                self.mouse.restore_defaults(now);
-            }
-        });
-        if let Some(n) = &self.notice {
-            ui.label(RichText::new(n).size(12.0).color(MUTED));
-        }
     }
 }
 
@@ -418,17 +558,14 @@ impl eframe::App for App {
                     ui.add_space(margin);
                     ui.vertical(|ui| {
                         ui.set_max_width(PAGE_WIDTH);
-                        ui.spacing_mut().item_spacing.y = 12.0;
+                        ui.spacing_mut().item_spacing.y = 16.0;
+                        ui.add_space(20.0);
                         self.header(ui);
-                        ui.add_space(24.0);
                         self.buttons_section(ui, now);
-                        ui.separator();
                         self.dpi_section(ui, now);
-                        ui.separator();
                         self.performance_section(ui, now);
-                        ui.separator();
                         self.other_section(ui, now);
-                        ui.add_space(48.0);
+                        ui.add_space(40.0);
                     });
                 });
             });
@@ -447,7 +584,7 @@ fn window_size() -> [f32; 2] {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
         })
-        .unwrap_or([900.0, 900.0])
+        .unwrap_or([960.0, 1000.0])
 }
 
 pub fn run() -> Result<(), String> {

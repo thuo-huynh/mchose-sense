@@ -1,7 +1,7 @@
 name: Add the Windows exe to a release
 
 # Attaches the bare Windows exe (and zip) to a release without waiting for the other systems.
-# With `run_id`, takes them from that Release run's Windows build; without it, takes the exe out
+# With `run_id`, attaches every build from that Release run; without it, takes the exe out
 # of the zip already on the release (for releases made before the exe was attached on its own).
 on:
   workflow_dispatch:
@@ -29,8 +29,9 @@ jobs:
         run: |
           R="$GITHUB_REPOSITORY"
           if [ -n "$RUN_ID" ]; then
-            gh run download "$RUN_ID" -R "$R" -n x86_64-pc-windows-msvc -D dl
-            gh release upload "$TAG" dl/* -R "$R" --clobber
+            gh run download "$RUN_ID" -R "$R" -D dl
+            find dl -type f
+            gh release upload "$TAG" $(find dl -type f) -R "$R" --clobber
           else
             gh release download "$TAG" -R "$R" -p "*windows-msvc.zip" -D dl
             unzip -q dl/*.zip -d dl/x

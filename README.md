@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="mchose-sense" width="100%">
+  <img src="docs/banner.png" alt="mchose-sense" width="100%">
 </p>
 
 <h3 align="center">Your MCHOSE mouse, set up on one page.<br/>DPI, buttons and polling, without the vendor app.</h3>
@@ -13,14 +13,13 @@
 
 <p align="center">
   <a href="https://github.com/thuo-huynh/mchose-sense/actions/workflows/release.yml"><img src="https://github.com/thuo-huynh/mchose-sense/actions/workflows/release.yml/badge.svg" alt="Build"></a>
-  <a href="https://github.com/thuo-huynh/mchose-sense/releases"><img src="https://img.shields.io/github/v/release/thuo-huynh/mchose-sense?include_prereleases&label=version&color=2155e5" alt="Version"></a>
-  <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-2155e5" alt="Windows, macOS and Linux">
+  <a href="https://github.com/thuo-huynh/mchose-sense/releases"><img src="https://img.shields.io/github/v/release/thuo-huynh/mchose-sense?include_prereleases&label=version&color=5b54e8" alt="Version"></a>
+  <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-5b54e8" alt="Windows, macOS and Linux">
   <img src="https://img.shields.io/badge/free-open%20source-1a7f37" alt="Free and open source">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/app.png" width="40%" alt="mchose-sense in light mode">
-  <img src="docs/screenshots/app-dark.png" width="40%" alt="mchose-sense in dark mode">
+  <img src="docs/screenshots/themes.png" width="80%" alt="mchose-sense in dark and light">
 </p>
 
 > **Preview release.** The whole app works, but it does **not write to the mouse yet**: MCHOSE's

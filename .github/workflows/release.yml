@@ -54,13 +54,17 @@ jobs:
           cd dist
           if [ "${{ matrix.archive }}" = zip ]; then
             7z a "$name.zip" "$name" >/dev/null
+            # Also ship the bare .exe: download and run, nothing to unzip or install.
+            cp "$name/mchose-sense.exe" "mchose-sense-${GITHUB_REF_NAME}-windows-x64.exe"
           else
             tar czf "$name.tar.gz" "$name"
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: dist/*.${{ matrix.archive }}
+          path: |
+            dist/*.${{ matrix.archive }}
+            dist/*.exe
 
   release:
     needs: build

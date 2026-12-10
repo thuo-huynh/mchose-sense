@@ -73,7 +73,7 @@ It never sends guessed bytes and never touches firmware.
 
 ## Quick start
 
-1. **Download** the archive for your system from [Releases](https://github.com/thuo-huynh/mchose-sense/releases) and unzip it.
+1. **Download** from [Releases](https://github.com/thuo-huynh/mchose-sense/releases): on Windows the single `mchose-sense-…-windows-x64.exe` (nothing to unzip or install), on macOS and Linux the archive for your system.
 2. **Open** `mchose-sense` (`mchose-sense.exe` on Windows).
 3. **Plug in** your mouse or its receiver. To see your real mouse instead of the drawing, put a top-down
    photo named `a5-v2-ultra.png` in an `images` folder next to the app.
